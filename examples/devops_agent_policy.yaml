@@ -1,0 +1,42 @@
+version: "1.0"
+name: "devops-sre-agent-policy"
+description: "Production guardrails for autonomous SRE and Kubernetes incident-response agents."
+default_effect: DENY
+
+rules:
+  - id: deny-shell-exfiltration
+    description: "Block shell commands attempting reverse shells or secret exfiltration"
+    tools: ["run_shell", "exec_*"]
+    effect: DENY
+    args:
+      command:
+        regex_deny:
+          - "(?i)\\b(curl|wget)\\b.*\\|\\s*(sh|bash)"
+          - "(?i)rm\\s+-rf\\s+/"
+          - "(?i)(cat|grep).*(/etc/shadow|id_rsa|\\.env)"
+
+  - id: approve-prod-deploy
+    description: "Require human approval for any production deployment or cluster restart"
+    tools: ["k8s_deploy", "k8s_restart", "terraform_apply"]
+    effect: REQUIRE_APPROVAL
+    when:
+      environment:
+        equals: "production"
+
+  - id: allow-staging-ops
+    description: "Allow autonomous deployments and log inspection in staging"
+    tools: ["k8s_deploy", "k8s_logs", "k8s_status"]
+    effect: ALLOW
+    args:
+      environment:
+        regex_allow: ["^(staging|dev)$"]
+      namespace:
+        max_length: 64
+
+  - id: allow-http-healthchecks
+    description: "Allow outbound healthcheck requests only to internal service domains"
+    tools: ["http_get"]
+    effect: ALLOW
+    args:
+      url:
+        allowed_domains: ["*.internal.defences.ai", "status.defences.ai"]

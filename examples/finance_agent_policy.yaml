@@ -1,0 +1,71 @@
+version: "1.0"
+name: "finance-ops-agent-policy"
+description: "Zero-trust deterministic guardrails for autonomous invoice and treasury agents."
+default_effect: DENY
+
+session_rate_limit:
+  max_calls: 100
+  window_seconds: 60
+  max_budget: 25000
+  budget_arg: amount
+
+rules:
+  - id: deny-destructive-sql
+    description: "Block destructive SQL statements across all database tools"
+    tools: ["sql_*", "db_query"]
+    effect: DENY
+    args:
+      query:
+        regex_deny:
+          - "(?i)\\b(DROP|TRUNCATE|ALTER|DELETE\\s+FROM)\\b"
+          - "(?i);\\s*--"
+
+  - id: deny-sensitive-files
+    description: "Block access to credentials, SSH keys, and environment secrets"
+    tools: ["read_file", "export_report"]
+    effect: DENY
+    args:
+      path:
+        denied_paths:
+          - "/etc/*"
+          - "~/.ssh/*"
+          - "*.env"
+          - "*id_rsa*"
+
+  - id: approve-high-value-wire
+    description: "Require CFO/human approval for wire transfers above $1,000"
+    tools: ["wire_transfer", "send_payment"]
+    effect: REQUIRE_APPROVAL
+    when:
+      amount:
+        gt: 1000
+    args:
+      amount:
+        max_value: 50000
+      recipient_email:
+        allowed_domains: ["acme-vendors.com", "*.trusted-bank.com"]
+
+  - id: allow-small-payments
+    description: "Auto-approve routine vendor payments up to $1,000 to verified domains"
+    tools: ["wire_transfer", "send_payment"]
+    effect: ALLOW
+    args:
+      amount:
+        min_value: 0.01
+        max_value: 1000
+      recipient_email:
+        allowed_domains: ["acme-vendors.com", "*.trusted-bank.com"]
+      memo:
+        max_length: 200
+    rate_limit:
+      max_calls: 10
+      window_seconds: 60
+
+  - id: allow-readonly-ledger
+    description: "Allow read-only SELECT queries against the ERP ledger"
+    tools: ["sql_query", "db_query"]
+    effect: ALLOW
+    args:
+      query:
+        regex_allow: ["(?i)^\\s*SELECT\\b"]
+        max_length: 2000
