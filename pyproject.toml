@@ -33,8 +33,8 @@ dev = ["pytest>=7.0"]
 
 [project.urls]
 Homepage = "https://defences.ai"
-Repository = "https://github.com/defences-ai/nexus-gate"
-Issues = "https://github.com/defences-ai/nexus-gate/issues"
+Repository = "https://github.com/Defencesai/nexus-gate"
+Issues = "https://github.com/Defencesai/nexus-gate/issues"
 
 [project.scripts]
 nexus-gate = "nexus_gate.cli:main"
